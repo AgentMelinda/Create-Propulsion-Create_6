@@ -1,6 +1,5 @@
 package com.deltasf.createpropulsion.thruster;
 
-import net.createmod.catnip.lang.LangBuilder;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
@@ -23,10 +22,12 @@ import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.capability.IFluidHandler;
 import net.minecraftforge.registries.ForgeRegistries;
 
-import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
+import com.simibubi.create.content.equipment.goggles.IHaveGoggleInformation;
 import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 import com.simibubi.create.foundation.blockEntity.behaviour.fluid.SmartFluidTankBehaviour;
+import com.simibubi.create.foundation.utility.Lang;
+import com.simibubi.create.foundation.utility.LangBuilder;
 
 import java.awt.Color;
 import java.util.Dictionary;
@@ -46,13 +47,15 @@ import org.valkyrienskies.mod.common.util.VectorConversionsMCKt;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
+import net.minecraftforge.registries.tags.ITagManager;
 
 import com.deltasf.createpropulsion.Config;
 import com.deltasf.createpropulsion.CreatePropulsion;
+import com.deltasf.createpropulsion.PropulsionBlockEntities;
+import com.deltasf.createpropulsion.PropulsionFluids;
 import com.deltasf.createpropulsion.debug.DebugRenderer;
 import com.simibubi.create.foundation.collision.Matrix3d;
 import com.simibubi.create.foundation.collision.OrientedBB;
-import com.simibubi.create.foundation.utility.CreateLang;
 import com.deltasf.createpropulsion.particles.ParticleTypes;
 import com.deltasf.createpropulsion.particles.PlumeParticleData;
 import com.deltasf.createpropulsion.utility.MathUtility;
@@ -83,22 +86,27 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements IHaveGoggle
     private static Dictionary<Fluid, FluidThrusterProperties> fluidsProperties = new Hashtable<Fluid, FluidThrusterProperties>();
     static {
         //Not sure where to show these in game, perhaps in item tooltip if wearing goggles/design goggles
-        //Should really be json for datapacks, but I'm lazy so not yet
+        //Defined fuels
+        fluidsProperties.put(PropulsionFluids.TURPENTINE.get().getSource(), FluidThrusterProperties.DEFAULT);
         if (CreatePropulsion.CDG_ACTIVE) {
             fluidsProperties.put(FluidRegistry.PLANT_OIL.get().getSource(), new FluidThrusterProperties(0.8f, 1.1f));
             fluidsProperties.put(FluidRegistry.BIODIESEL.get().getSource(), new FluidThrusterProperties(0.9f, 1f));
             fluidsProperties.put(FluidRegistry.DIESEL.get().getSource(), new FluidThrusterProperties(1.0f, 0.9f));
             fluidsProperties.put(FluidRegistry.GASOLINE.get().getSource(), new FluidThrusterProperties(1.05f, 0.95f));
             fluidsProperties.put(FluidRegistry.ETHANOL.get().getSource(), new FluidThrusterProperties(0.85f, 1.2f));
-        } 
-        if (CreatePropulsion.TFMG_ACTIVE) {
+        } if (CreatePropulsion.TFMG_ACTIVE) {
             fluidsProperties.put(TFMGFluids.NAPHTHA.get().getSource(), new FluidThrusterProperties(0.95f, 1.0f));
             fluidsProperties.put(TFMGFluids.KEROSENE.get().getSource(), new FluidThrusterProperties(1.0f, 0.9f));
             fluidsProperties.put(TFMGFluids.GASOLINE.get().getSource(), new FluidThrusterProperties(1.05f, 0.95f));
             fluidsProperties.put(TFMGFluids.DIESEL.get().getSource(), new FluidThrusterProperties(1.0f, 0.9f));     
         }
-        if (fluidsProperties.isEmpty()) {
-            fluidsProperties.put(net.minecraft.world.level.material.Fluids.LAVA, FluidThrusterProperties.DEFAULT);
+        //Fuels from tags
+        ITagManager<Fluid> fluidTags = ForgeRegistries.FLUIDS.tags();
+        var tagContents = fluidTags.getTag(FORGE_FUEL_TAG);
+        for (Fluid fluid : tagContents) {
+            if (fluidsProperties.get(fluid) == null) {
+                fluidsProperties.put(fluid, FluidThrusterProperties.DEFAULT);
+            }
         }
     };
 
@@ -114,16 +122,8 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements IHaveGoggle
         }
     }
 
-    public FluidThrusterProperties getFuelProperties(Fluid fluid) {
-        //Get properties from lookup, if not found check if they have fuel tag, otherwise this is not a fuel
-        var properties = fluidsProperties.get(fluid);
-        if (properties != null) return properties;
-        if (fluid.is(FORGE_FUEL_TAG)) return FluidThrusterProperties.DEFAULT;
-        return null;
-    }
-
     public ThrusterBlockEntity(BlockEntityType<?> typeIn, BlockPos pos, BlockState state) {
-        super(CreatePropulsion.THRUSTER_BLOCK_ENTITY.get(), pos, state);
+        super(PropulsionBlockEntities.THRUSTER_BLOCK_ENTITY.get(), pos, state);
         thrusterData = new ThrusterData();
         this.state = state;
         particleType = (ParticleType<PlumeParticleData>)ParticleTypes.getPlumeType();
@@ -178,7 +178,7 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements IHaveGoggle
         isThrustDirty = false;
         float thrust = 0;
         if (isFluidValid && power > 0){
-            var properties = getFuelProperties(fluidStack().getRawFluid());
+            var properties = fluidsProperties.get(fluidStack().getRawFluid());
             float powerPercentage = power / 15.0f;
             //Redstone power clamped by obstruction value
             float obstruction = calculateObstructionEffect();
@@ -218,10 +218,9 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements IHaveGoggle
         Direction direction = state.getValue(ThrusterBlock.FACING);
         Direction oppositeDirection = direction.getOpposite();
 
-        double offsetFromNozzle = 0.875;
-        double particleX = pos.getX() + 0.5 + oppositeDirection.getStepX() * offsetFromNozzle;
-        double particleY = pos.getY() + 0.5 + oppositeDirection.getStepY() * offsetFromNozzle;
-        double particleZ = pos.getZ() + 0.5 + oppositeDirection.getStepZ() * offsetFromNozzle;
+        double particleX = pos.getX() + 0.5 + oppositeDirection.getStepX() * 0.85;
+        double particleY = pos.getY() + 0.5 + oppositeDirection.getStepY() * 0.85;
+        double particleZ = pos.getZ() + 0.5 + oppositeDirection.getStepZ() * 0.85;
 
         Vector3d baseParticleVelocity = new Vector3d(oppositeDirection.getStepX(), oppositeDirection.getStepY(), oppositeDirection.getStepZ()).mul(velocity);
         Vector3d rotatedShipVelocity = new Vector3d();
@@ -253,17 +252,17 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements IHaveGoggle
         //Thruster status
         LangBuilder status;
         if (fluidStack().isEmpty()) {
-            status = CreateLang.translate("gui.goggles.thruster.status.no_fuel", new Object[0]).style(ChatFormatting.RED);
+            status = Lang.translate("gui.goggles.thruster.status.no_fuel", new Object[0]).style(ChatFormatting.RED);
         } else if (!validFluid()) {
-            status = CreateLang.translate("gui.goggles.thruster.status.wrong_fuel", new Object[0]).style(ChatFormatting.RED);
+            status = Lang.translate("gui.goggles.thruster.status.wrong_fuel", new Object[0]).style(ChatFormatting.RED);
         } else if (getBlockState().getValue(ThrusterBlock.POWER) == 0) {
-            status = CreateLang.translate("gui.goggles.thruster.status.not_powered", new Object[0]).style(ChatFormatting.GOLD);
+            status = Lang.translate("gui.goggles.thruster.status.not_powered", new Object[0]).style(ChatFormatting.GOLD);
         } else if (emptyBlocks == 0) {
-            status = CreateLang.translate("gui.goggles.thruster.obstructed", new Object[0]).style(ChatFormatting.RED);
+            status = Lang.translate("gui.goggles.thruster.obstructed", new Object[0]).style(ChatFormatting.RED);
         } else {
-            status = CreateLang.translate("gui.goggles.thruster.status.working", new Object[0]).style(ChatFormatting.GREEN);
+            status = Lang.translate("gui.goggles.thruster.status.working", new Object[0]).style(ChatFormatting.GREEN);
         }
-        CreateLang.translate("gui.goggles.thruster.status", new Object[0]).text(":").space().add(status).forGoggles(tooltip);
+        Lang.translate("gui.goggles.thruster.status", new Object[0]).text(":").space().add(status).forGoggles(tooltip);
 
         float efficiency = 100;
         ChatFormatting tooltipColor = ChatFormatting.GREEN;
@@ -281,14 +280,14 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements IHaveGoggle
                 tooltipColor = ChatFormatting.GREEN;
             }
             //Add obstruction tooltip
-            CreateLang.builder().add(CreateLang.translate("gui.goggles.thruster.obstructed", new Object[0])).space()
-                .add(CreateLang.text(makeObstructionBar(emptyBlocks, OBSTRUCTION_LENGTH)))
+            Lang.builder().add(Lang.translate("gui.goggles.thruster.obstructed", new Object[0])).space()
+                .add(Lang.text(makeObstructionBar(emptyBlocks, OBSTRUCTION_LENGTH)))
                 .style(tooltipColor)
             .forGoggles(tooltip);
         }
         //Efficiency
-        CreateLang.builder().add(CreateLang.translate("gui.goggles.thruster.efficiency", new Object[0])).space()
-            .add(CreateLang.number(efficiency)).add(CreateLang.text("%"))
+        Lang.builder().add(Lang.translate("gui.goggles.thruster.efficiency", new Object[0])).space()
+            .add(Lang.number(efficiency)).add(Lang.text("%"))
             .style(tooltipColor)
             .forGoggles(tooltip);
         //Fluid tooltip
@@ -302,8 +301,7 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements IHaveGoggle
 
     private boolean validFluid(){
         if (fluidStack().isEmpty()) return false;
-        var fluid = fluidStack().getRawFluid();
-        return getFuelProperties(fluid) != null;
+        return fluidsProperties.get(fluidStack().getRawFluid()) != null;
     }
 
     public void calculateObstruction(Level level, BlockPos pos, Direction forwardDirection){
