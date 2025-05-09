@@ -1,12 +1,12 @@
 package com.deltasf.createpropulsion.optical_sensors.optical_sensor;
 
-import com.deltasf.createpropulsion.Config;
+import com.deltasf.createpropulsion.PropulsionConfig;
 import com.google.common.collect.ImmutableList;
 import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.ValueSettingsBoard;
 import com.simibubi.create.foundation.blockEntity.behaviour.ValueSettingsFormatter;
 import com.simibubi.create.foundation.blockEntity.behaviour.scrollValue.ScrollValueBehaviour;
-import com.simibubi.create.foundation.utility.CreateLang;
+import com.simibubi.create.foundation.utility.Lang;
 
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.BlockHitResult;
@@ -15,13 +15,13 @@ import net.minecraft.network.chat.MutableComponent;
 
 public class OpticalSensorDistanceScrollBehaviour extends ScrollValueBehaviour {
     public OpticalSensorDistanceScrollBehaviour(SmartBlockEntity be) {
-        super(CreateLang.builder().translate("gui.optical_sensor.distance_behaviour", new Object[0]).component(), be, new OpticalSensorDistanceValueBox());
+        super(Lang.builder().translate("gui.optical_sensor.distance_behaviour", new Object[0]).component(), be, new OpticalSensorDistanceValueBox());
     }
 
     @Override
     public ValueSettingsBoard createBoard(Player player, BlockHitResult hitResult) {
-        ImmutableList<Component> row = ImmutableList.of(CreateLang.builder().text("\u2191").component());
-        return new ValueSettingsBoard(label, Config.OPTICAL_SENSOR_MAX_DISTANCE.get(), 8, row, new ValueSettingsFormatter(this::formatValue));
+        ImmutableList<Component> row = ImmutableList.of(Lang.builder().text("\u2191").component());
+        return new ValueSettingsBoard(label, PropulsionConfig.OPTICAL_SENSOR_MAX_DISTANCE.get(), 8, row, new ValueSettingsFormatter(this::formatValue));
     }
 
     @Override
@@ -38,8 +38,8 @@ public class OpticalSensorDistanceScrollBehaviour extends ScrollValueBehaviour {
     }
 
     public MutableComponent formatValue(ValueSettings settings) {
-        return CreateLang.builder()
-            .add(CreateLang.number(Math.max(1, settings.value())))
+        return Lang.builder()
+            .add(Lang.number(Math.max(1, settings.value())))
             .text("\u2191")
             .component();
     }
